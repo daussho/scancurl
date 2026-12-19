@@ -58,43 +58,44 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		return 2
 	}
 
+	status := newStatusOutput(stderr)
 	var script []byte
 	if local {
-		fmt.Fprintln(stderr, "scancurl: [~] Reading local file")
+		status.printf(statusPending, "Reading local file")
 		var err error
 		script, err = readLocalScript(flags.Arg(0))
 		if err != nil {
-			fmt.Fprintf(stderr, "scancurl: [x] could not read local script: %v\n", err)
+			status.printf(statusFailed, "could not read local script: %v", err)
 			return 1
 		}
-		fmt.Fprintf(stderr, "scancurl: [v] Local file read (%d bytes)\n", len(script))
+		status.printf(statusPassed, "Local file read (%d bytes)", len(script))
 	} else {
 		source, err := url.Parse(flags.Arg(0))
 		if err != nil || source.Scheme != "https" || source.Hostname() == "" || source.User != nil {
 			fmt.Fprintln(stderr, "scancurl: expected one HTTPS URL without embedded credentials")
 			return 2
 		}
-		fmt.Fprintln(stderr, "scancurl: [~] Remote download")
+		status.printf(statusPending, "Remote download")
 		script, err = download(source.String(), stderr)
 		if err != nil {
-			fmt.Fprintf(stderr, "scancurl: [x] Remote download failed: %v\n", err)
+			status.printf(statusFailed, "Remote download failed: %v", err)
 			return 1
 		}
-		fmt.Fprintf(stderr, "scancurl: [v] Remote download complete (%d bytes)\n", len(script))
+		status.printf(statusPassed, "Remote download complete (%d bytes)", len(script))
 	}
-	fmt.Fprintln(stderr, "scancurl: [~] Static scan")
+	status.printf(statusPending, "Static scan")
 	variant, err := scriptDialect(script, *shell)
 	if err != nil {
-		fmt.Fprintf(stderr, "scancurl: [x] %v\n", err)
+		status.printf(statusFailed, "%v", err)
 		return 1
 	}
 	findings, err := scan(script, variant)
 	if err != nil {
-		fmt.Fprintf(stderr, "scancurl: [x] could not parse script: %q\n", err.Error())
+		status.printf(statusFailed, "could not parse script: %q", err.Error())
 		return 1
 	}
 	for _, finding := range findings {
-		fmt.Fprintf(stderr, "scancurl: [x] finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
+		status.printf(statusFailed, "finding at line %d [%s]: %s", finding.line, finding.rule, finding.message)
 	}
 	blocked := len(findings) > 0
 	label := "static scan"
@@ -104,9 +105,9 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		label = "dry run"
 	}
 	if blocked {
-		fmt.Fprintf(stderr, "scancurl: [x] %s failed: blocking findings (%d)\n", label, len(findings))
+		status.printf(statusFailed, "%s failed: blocking findings (%d)", label, len(findings))
 	} else {
-		fmt.Fprintf(stderr, "scancurl: [v] %s passed: no blocking findings\n", label)
+		status.printf(statusPassed, "%s passed: no blocking findings", label)
 	}
 	if blocked {
 		if local || dryRun || !confirm() {
@@ -118,7 +119,7 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		return 0
 	}
 	if _, err := stdout.Write(script); err != nil {
-		fmt.Fprintf(stderr, "scancurl: [x] write failed: %v\n", err)
+		status.printf(statusFailed, "write failed: %v", err)
 		return 1
 	}
 	return 0

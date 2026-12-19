@@ -76,7 +76,8 @@ does not inspect the archive to verify which files it contains.
 
 Progress and findings appear on stderr. `[~]` marks a stage in progress,
 `[v]` marks a completed stage, and `[x]` marks an error or a blocking
-finding. Findings include line numbers.
+finding. On a terminal these markers appear in yellow, green, and red,
+respectively. Redirecting stderr produces plain text. Findings include line numbers.
 
 In regular mode, findings trigger a confirmation prompt on the terminal.
 Enter `y` or `yes` to proceed. Pressing Enter, giving any other answer, or
