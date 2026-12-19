@@ -60,58 +60,65 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 
 	var script []byte
 	if local {
+		fmt.Fprintln(stderr, "scancurl: [~] Reading local file")
 		var err error
 		script, err = readLocalScript(flags.Arg(0))
 		if err != nil {
-			fmt.Fprintf(stderr, "scancurl: could not read local script: %v\n", err)
+			fmt.Fprintf(stderr, "scancurl: [x] could not read local script: %v\n", err)
 			return 1
 		}
+		fmt.Fprintf(stderr, "scancurl: [v] Local file read (%d bytes)\n", len(script))
 	} else {
 		source, err := url.Parse(flags.Arg(0))
 		if err != nil || source.Scheme != "https" || source.Hostname() == "" || source.User != nil {
 			fmt.Fprintln(stderr, "scancurl: expected one HTTPS URL without embedded credentials")
 			return 2
 		}
+		fmt.Fprintln(stderr, "scancurl: [~] Remote download")
 		script, err = download(source.String(), stderr)
 		if err != nil {
-			fmt.Fprintf(stderr, "scancurl: download failed: %v\n", err)
+			fmt.Fprintf(stderr, "scancurl: [x] Remote download failed: %v\n", err)
 			return 1
 		}
+		fmt.Fprintf(stderr, "scancurl: [v] Remote download complete (%d bytes)\n", len(script))
 	}
+	fmt.Fprintln(stderr, "scancurl: [~] Static scan")
 	variant, err := scriptDialect(script, *shell)
 	if err != nil {
-		fmt.Fprintf(stderr, "scancurl: %v\n", err)
+		fmt.Fprintf(stderr, "scancurl: [x] %v\n", err)
 		return 1
 	}
 	findings, err := scan(script, variant)
 	if err != nil {
-		fmt.Fprintf(stderr, "scancurl: could not parse script: %q\n", err.Error())
+		fmt.Fprintf(stderr, "scancurl: [x] could not parse script: %q\n", err.Error())
 		return 1
 	}
 	for _, finding := range findings {
-		fmt.Fprintf(stderr, "scancurl: finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
+		fmt.Fprintf(stderr, "scancurl: [x] finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
 	}
 	blocked := len(findings) > 0
-	if local || dryRun {
-		label := "dry run"
-		if local {
-			label = "scan"
-		}
-		if blocked {
-			fmt.Fprintf(stderr, "scancurl: %s failed: blocking findings\n", label)
-			return 1
-		}
-		fmt.Fprintf(stderr, "scancurl: %s passed: no blocking findings\n", label)
-		return 0
+	label := "static scan"
+	if local {
+		label = "scan"
+	} else if dryRun {
+		label = "dry run"
 	}
 	if blocked {
-		if !confirm() {
+		fmt.Fprintf(stderr, "scancurl: [x] %s failed: blocking findings (%d)\n", label, len(findings))
+	} else {
+		fmt.Fprintf(stderr, "scancurl: [v] %s passed: no blocking findings\n", label)
+	}
+	if blocked {
+		if local || dryRun || !confirm() {
 			return 1
 		}
 		fmt.Fprintln(stderr, "scancurl: proceeding with user approval")
 	}
+	if local || dryRun {
+		return 0
+	}
 	if _, err := stdout.Write(script); err != nil {
-		fmt.Fprintf(stderr, "scancurl: write failed: %v\n", err)
+		fmt.Fprintf(stderr, "scancurl: [x] write failed: %v\n", err)
 		return 1
 	}
 	return 0

@@ -163,8 +163,21 @@ func TestRunDownloadAndScan(t *testing.T) {
 			if tt.code != 0 && stdout.Len() != 0 {
 				t.Errorf("stdout leaked %d bytes on failure", stdout.Len())
 			}
-			if tt.stderr == "" && stderr.Len() != 0 || !strings.Contains(stderr.String(), tt.stderr) {
+			if !strings.Contains(stderr.String(), tt.stderr) {
 				t.Errorf("stderr = %q, want %q", stderr.String(), tt.stderr)
+			}
+			progress := stderr.String()
+			if !strings.HasPrefix(progress, "scancurl: [~] Remote download\n") {
+				t.Errorf("missing download start in progress: %q", progress)
+			}
+			if tt.code == 0 {
+				want := fmt.Sprintf("scancurl: [~] Remote download\nscancurl: [v] Remote download complete (%d bytes)\n"+
+					"scancurl: [~] Static scan\nscancurl: [v] static scan passed: no blocking findings\n", len(tt.script))
+				if progress != want {
+					t.Errorf("stderr = %q, want %q", progress, want)
+				}
+			} else if !strings.Contains(progress, "scancurl: [x] ") {
+				t.Errorf("missing failure status in progress: %q", progress)
 			}
 			raw, err := os.ReadFile(captured)
 			if err != nil {
@@ -277,7 +290,7 @@ func TestRunDryRun(t *testing.T) {
 		code                            int
 	}{
 		{"pass", "#!/usr/bin/env bash\na=(b)\n", "0", "dry run passed", 0},
-		{"finding", "rm file\n", "0", "dry run failed", 1},
+		{"finding", "rm file\n", "0", "dry run failed: blocking findings (1)", 1},
 		{"matches downloaded archive execution", "curl -o bundle.tar https://example.com/bundle.tar\ntar -xf bundle.tar -C out\n./out/tool\n", "0",
 			"finding at line 3 [download-extract-execute]: executes a path under the directory used to extract an archive at line 2, downloaded by curl at line 1", 1},
 		{"matches downloaded execution", "curl -o tool https://example.com/tool\n./tool\n", "0",

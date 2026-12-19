@@ -17,7 +17,7 @@ func TestRunLocalScan(t *testing.T) {
 	}{
 		{"clean", "#!/bin/sh\necho ok\n", nil, 0, []string{"scan passed: no blocking findings"}},
 		{"findings", "#!/bin/sh\necho ok\nrm file\n", nil, 1,
-			[]string{"line 3 [file-deletion]", "scan failed: blocking findings"}},
+			[]string{"line 3 [file-deletion]", "scan failed: blocking findings (1)"}},
 		{"archive flow", "curl -o bundle.tar https://example.com/bundle.tar\ntar -xf bundle.tar -C out\n./out/tool\n", nil, 1,
 			[]string{"line 3 [download-extract-execute]", "at line 2", "by curl at line 1"}},
 		{"bash shebang", "#!/usr/bin/env bash\nitems=(a b)\n", nil, 0, []string{"scan passed"}},
@@ -47,6 +47,9 @@ func TestRunLocalScan(t *testing.T) {
 			})
 			if got != tt.wantCode || stdout.Len() != 0 {
 				t.Fatalf("exit = %d, stdout has %d bytes, stderr = %q", got, stdout.Len(), stderr.String())
+			}
+			if !strings.HasPrefix(stderr.String(), "scancurl: [~] Reading local file\n") {
+				t.Errorf("missing local read start in progress: %q", stderr.String())
 			}
 			for _, message := range tt.wantMessages {
 				if !strings.Contains(stderr.String(), message) {
