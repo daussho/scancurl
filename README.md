@@ -3,15 +3,23 @@
 A static scanner for shell installers. Building the CLI requires Go 1.23 or
 later. Downloading scripts requires `curl` on your PATH.
 
+## Installation
+
 ```bash
-go build .
-./scancurl -f https://zed.dev/install.sh   # print the script if it passes the scan
+go install github.com/daussho/scancurl@latest
 ```
+
+Make sure Go's binary directory is on your PATH. Go installs the command
+in `GOBIN` when set, or in the `bin` directory under `GOPATH` otherwise.
+
+To build from a checkout, run `go build .` and use `./scancurl`.
+
+## Usage
 
 Scan without printing or running the script:
 
 ```fish
-./scancurl --dry-run -fsSL https://bun.sh/install
+scancurl --dry-run -fsSL https://bun.sh/install
 ```
 
 Dry-run mode reports the result on stderr and leaves stdout empty. It exits
@@ -22,13 +30,13 @@ To pipe the script to a shell, run this from Bash:
 
 ```bash
 set -o pipefail
-./scancurl -f https://zed.dev/install.sh | sh
+scancurl -f https://zed.dev/install.sh | sh
 ```
 
 For the Bun installer, use Bash:
 
 ```bash
-./scancurl -fsSL https://bun.sh/install | bash
+scancurl -fsSL https://bun.sh/install | bash
 ```
 
 The parser detects `sh` or `bash` from the shebang by default, including forms
