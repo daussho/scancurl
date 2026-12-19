@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"path"
 	"strings"
 
@@ -20,6 +21,7 @@ func scan(script []byte, dialect syntax.LangVariant) ([]finding, error) {
 		return nil, err
 	}
 	cleanups := temporaryCleanups(tree)
+	executions := downloadedExecutions(tree)
 	var findings []finding
 	syntax.Walk(tree, func(node syntax.Node) bool {
 		switch cmd := node.(type) {
@@ -33,6 +35,10 @@ func scan(script []byte, dialect syntax.LangVariant) ([]finding, error) {
 				findings = append(findings, finding{cmd.OpPos.Line(), "download-to-shell", "passes a download directly to a shell"})
 			}
 		case *syntax.CallExpr:
+			if line := executions[cmd]; line != 0 {
+				findings = append(findings, finding{cmd.Pos().Line(), "download-then-execute",
+					fmt.Sprintf("executes a file downloaded by curl at line %d", line)})
+			}
 			switch name := commandName(cmd); name {
 			case "eval":
 				findings = append(findings, finding{cmd.Pos().Line(), "eval", "eval executes arguments as shell code"})

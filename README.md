@@ -55,6 +55,11 @@ form `-- "$variable"` when the value comes directly from `mktemp` in the same
 statement list. Reassignments, additional targets, and expansions such as
 `"$variable/.."` still trigger a finding.
 
+The scanner also tracks `curl -o` and `curl --output` followed by execution
+of the same path, directly or through a shell. It follows simple literal paths
+and quoted variables in the same statement list, and reports the lines of
+both the download and the execution.
+
 Findings include line numbers and appear on stderr.
 
 In regular mode, findings trigger a confirmation prompt on the terminal.
