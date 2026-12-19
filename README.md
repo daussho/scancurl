@@ -58,7 +58,10 @@ statement list. Reassignments, additional targets, and expansions such as
 The scanner also tracks `curl -o` and `curl --output` followed by execution
 of the same path, directly or through a shell. It follows simple literal paths
 and quoted variables in the same statement list, and reports the lines of
-both the download and the execution.
+both the download and the execution. If `tar` or `unzip` extracts a tracked
+archive and a later command runs a path under the extraction directory, the
+finding reports all three lines. This rule compares paths in the script and
+does not inspect the archive to verify which files it contains.
 
 Findings include line numbers and appear on stderr.
 

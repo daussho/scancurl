@@ -6,10 +6,27 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// downloadedExecutions matches identical paths within straight-line code.
+type downloadTrace struct {
+	downloads   map[string]uint
+	extractions map[string]executionSource
+}
+
+func (trace downloadTrace) clear() {
+	clear(trace.downloads)
+	clear(trace.extractions)
+}
+
+func (trace downloadTrace) source(target string) executionSource {
+	if line := trace.downloads[target]; line != 0 {
+		return executionSource{downloadLine: line}
+	}
+	return extractedSource(target, trace.extractions)
+}
+
+// downloadedExecutions matches paths within straight-line code.
 // Each block starts with fresh state, and unmodeled statements clear that state.
-func downloadedExecutions(tree *syntax.File) map[*syntax.CallExpr]uint {
-	executions := make(map[*syntax.CallExpr]uint)
+func downloadedExecutions(tree *syntax.File) map[*syntax.CallExpr]executionSource {
+	executions := make(map[*syntax.CallExpr]executionSource)
 	syntax.Walk(tree, func(node syntax.Node) bool {
 		var stmts []*syntax.Stmt
 		switch node := node.(type) {
@@ -21,12 +38,12 @@ func downloadedExecutions(tree *syntax.File) map[*syntax.CallExpr]uint {
 			stmts = node.Stmts
 		}
 		if len(stmts) != 0 {
-			downloads := make(map[string]uint)
+			trace := downloadTrace{make(map[string]uint), make(map[string]executionSource)}
 			for _, stmt := range stmts {
-				trackDownload(stmt, downloads, executions)
+				trackDownload(stmt, trace, executions)
 				if _, conditional := stmt.Cmd.(*syntax.BinaryCmd); conditional {
 					// A chain does not establish a download for later statements.
-					clear(downloads)
+					trace.clear()
 				}
 			}
 		}
@@ -35,48 +52,55 @@ func downloadedExecutions(tree *syntax.File) map[*syntax.CallExpr]uint {
 	return executions
 }
 
-func trackDownload(stmt *syntax.Stmt, downloads map[string]uint, executions map[*syntax.CallExpr]uint) {
+func trackDownload(stmt *syntax.Stmt, trace downloadTrace, executions map[*syntax.CallExpr]executionSource) {
 	if stmt.Background || stmt.Negated || stmt.Coprocess || len(stmt.Redirs) != 0 {
-		clear(downloads)
+		trace.clear()
 		return
 	}
 	switch cmd := stmt.Cmd.(type) {
 	case *syntax.BinaryCmd:
 		if cmd.Op == syntax.AndStmt {
-			trackDownload(cmd.X, downloads, executions)
-			trackDownload(cmd.Y, downloads, executions)
+			trackDownload(cmd.X, trace, executions)
+			trackDownload(cmd.Y, trace, executions)
 		} else {
-			clear(downloads)
+			trace.clear()
 		}
 	case *syntax.CallExpr:
 		if len(cmd.Assigns) != 0 || len(cmd.Args) == 0 {
-			clear(downloads)
+			trace.clear()
 			return
 		}
-		if line := downloads[executedPath(cmd)]; line != 0 {
-			executions[cmd] = line
+		if source := trace.source(executedPath(cmd)); source.downloadLine != 0 {
+			executions[cmd] = source
 		}
 		switch commandName(cmd) {
 		case "curl":
 			if output := curlOutputPath(cmd.Args[1:]); output != "" {
-				downloads[output] = cmd.Pos().Line()
+				trace.downloads[output] = cmd.Pos().Line()
 			} else {
-				clear(downloads)
+				trace.clear()
 			}
-		case "chmod", "echo", "true", ":":
+		case "tar", "unzip":
+			archive, directory := archiveExtraction(cmd.Args[1:], commandName(cmd) == "tar")
+			if line := trace.downloads[archive]; line != 0 && !hasParentComponent(directory) {
+				trace.extractions[directory] = executionSource{line, cmd.Pos().Line()}
+			} else {
+				trace.clear()
+			}
+		case "chmod", "mkdir", "echo", "true", ":":
 			// These common intervening commands leave the tracked path in place.
 			// Only preserve state when their arguments have no shell side effects.
 			for _, arg := range cmd.Args[1:] {
 				if simplePath(arg) == "" {
-					clear(downloads)
+					trace.clear()
 					break
 				}
 			}
 		default:
-			clear(downloads)
+			trace.clear()
 		}
 	default:
-		clear(downloads)
+		trace.clear()
 	}
 }
 

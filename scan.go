@@ -35,9 +35,15 @@ func scan(script []byte, dialect syntax.LangVariant) ([]finding, error) {
 				findings = append(findings, finding{cmd.OpPos.Line(), "download-to-shell", "passes a download directly to a shell"})
 			}
 		case *syntax.CallExpr:
-			if line := executions[cmd]; line != 0 {
+			source := executions[cmd]
+			switch {
+			case source.extractLine != 0:
+				findings = append(findings, finding{cmd.Pos().Line(), "download-extract-execute",
+					fmt.Sprintf("executes a path under the directory used to extract an archive at line %d, downloaded by curl at line %d",
+						source.extractLine, source.downloadLine)})
+			case source.downloadLine != 0:
 				findings = append(findings, finding{cmd.Pos().Line(), "download-then-execute",
-					fmt.Sprintf("executes a file downloaded by curl at line %d", line)})
+					fmt.Sprintf("executes a file downloaded by curl at line %d", source.downloadLine)})
 			}
 			switch name := commandName(cmd); name {
 			case "eval":

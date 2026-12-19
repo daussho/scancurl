@@ -278,6 +278,8 @@ func TestRunDryRun(t *testing.T) {
 	}{
 		{"pass", "#!/usr/bin/env bash\na=(b)\n", "0", "dry run passed", 0},
 		{"finding", "rm file\n", "0", "dry run failed", 1},
+		{"matches downloaded archive execution", "curl -o bundle.tar https://example.com/bundle.tar\ntar -xf bundle.tar -C out\n./out/tool\n", "0",
+			"finding at line 3 [download-extract-execute]: executes a path under the directory used to extract an archive at line 2, downloaded by curl at line 1", 1},
 		{"matches downloaded execution", "curl -o tool https://example.com/tool\n./tool\n", "0",
 			"finding at line 2 [download-then-execute]: executes a file downloaded by curl at line 1", 1},
 		{"parse failure", "if true; then\n", "0", "could not parse", 1},
