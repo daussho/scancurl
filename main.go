@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"flag"
 	"fmt"
 	"io"
@@ -69,7 +68,10 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		fmt.Fprintf(stderr, "scancurl: could not parse script: %q\n", err.Error())
 		return 1
 	}
-	blocked := reportFindings(stderr, findings, isReviewedBunInstaller(source, script))
+	for _, finding := range findings {
+		fmt.Fprintf(stderr, "scancurl: finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
+	}
+	blocked := len(findings) > 0
 	if *dryRun {
 		if blocked {
 			fmt.Fprintln(stderr, "scancurl: dry run failed: blocking findings")
@@ -89,19 +91,6 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		return 1
 	}
 	return 0
-}
-
-// reportFindings returns whether any finding blocks the script.
-func reportFindings(stderr io.Writer, findings []finding, bunCleanup bool) bool {
-	blocked := false
-	for _, finding := range findings {
-		if bunCleanup && finding.rule == "file-deletion" && finding.line == 161 {
-			continue
-		}
-		fmt.Fprintf(stderr, "scancurl: finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
-		blocked = true
-	}
-	return blocked
 }
 
 func confirmOnTerminal() bool {
@@ -128,15 +117,6 @@ func askToProceed(input io.Reader, output io.Writer) bool {
 	default:
 		return false
 	}
-}
-
-func isReviewedBunInstaller(source *url.URL, script []byte) bool {
-	if source.String() != "https://bun.sh/install" {
-		return false
-	}
-	// Line 161 removes the downloaded ZIP and its extracted directory.
-	const reviewedSHA256 = "04882bf41679d49d9af108657a1e5515bf04fdf2940d12c0d0b1e5d79dc53be8"
-	return fmt.Sprintf("%x", sha256.Sum256(script)) == reviewedSHA256
 }
 
 func scriptDialect(script []byte, shell string) (syntax.LangVariant, error) {

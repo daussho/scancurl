@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -69,54 +68,6 @@ func TestExpandCurlFlags(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := expandCurlFlags(tt.in); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("expandCurlFlags(%q) = %q, want %q", tt.in, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestReportFindings(t *testing.T) {
-	cleanup := finding{161, "file-deletion", "cleanup"}
-	tests := []struct {
-		name         string
-		findings     []finding
-		reviewedBun  bool
-		wantBlocked  bool
-		wantMessages []string
-	}{
-		{"no findings", nil, false, false, nil},
-		{"unreviewed cleanup", []finding{cleanup}, false, true, []string{"finding at line 161"}},
-		{"reviewed cleanup", []finding{cleanup}, true, false, nil},
-		{"other line", []finding{{162, "file-deletion", "another deletion"}}, true, true, []string{"finding at line 162"}},
-		{"other rule at same line", []finding{cleanup, {161, "eval", "executes code"}}, true, true,
-			[]string{"finding at line 161 [eval]"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var stderr bytes.Buffer
-			if got := reportFindings(&stderr, tt.findings, tt.reviewedBun); got != tt.wantBlocked {
-				t.Errorf("blocked = %t, want %t", got, tt.wantBlocked)
-			}
-			if len(tt.wantMessages) == 0 && stderr.Len() != 0 {
-				t.Errorf("stderr = %q, want empty stderr", stderr.String())
-			}
-			for _, message := range tt.wantMessages {
-				if !strings.Contains(stderr.String(), message) {
-					t.Errorf("stderr = %q, want %q", stderr.String(), message)
-				}
-			}
-		})
-	}
-}
-
-func TestBunReviewRejectsUnrecognizedContent(t *testing.T) {
-	for _, rawURL := range []string{"https://bun.sh/install", "https://bun.sh/install?v=1", "https://example.com/install"} {
-		t.Run(rawURL, func(t *testing.T) {
-			source, err := url.Parse(rawURL)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if isReviewedBunInstaller(source, []byte("#!/bin/bash\nrm file\n")) {
-				t.Fatal("unrecognized installer received the reviewed cleanup exception")
 			}
 		})
 	}

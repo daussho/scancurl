@@ -19,7 +19,7 @@ To build from a checkout, run `go build .` and use `./scancurl`.
 Scan without printing or running the script:
 
 ```fish
-scancurl --dry-run -fsSL https://bun.sh/install
+scancurl --dry-run -fsSL https://example.com/install.sh
 ```
 
 Dry-run mode reports the result on stderr and leaves stdout empty. It exits
@@ -30,13 +30,13 @@ To pipe the script to a shell, run this from Bash:
 
 ```bash
 set -o pipefail
-scancurl -f https://zed.dev/install.sh | sh
+scancurl -f https://example.com/install.sh | sh
 ```
 
-For the Bun installer, use Bash:
+For a script that requires Bash:
 
 ```bash
-scancurl -fsSL https://bun.sh/install | bash
+scancurl -fsSL https://example.com/install.sh | bash
 ```
 
 The parser detects `sh` or `bash` from the shebang by default, including forms
@@ -55,10 +55,7 @@ form `-- "$variable"` when the value comes directly from `mktemp` in the same
 statement list. Reassignments, additional targets, and expansions such as
 `"$variable/.."` still trigger a finding.
 
-For `https://bun.sh/install`, the scanner allows cleanup of the ZIP archive
-and extracted directory when the script matches the hash of the reviewed
-version. If the script changes, the standard deletion rules apply. Findings
-include line numbers and appear on stderr.
+Findings include line numbers and appear on stderr.
 
 In regular mode, findings trigger a confirmation prompt on the terminal.
 Enter `y` or `yes` to proceed. Pressing Enter, giving any other answer, or
