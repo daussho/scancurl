@@ -1,66 +1,69 @@
 # scancurl
 
-Pemindai statis sederhana untuk installer shell. Butuh Go 1.23+ untuk
-membangun CLI, dan `curl` di PATH untuk mengunduh skrip.
+A static scanner for shell installers. Building the CLI requires Go 1.23 or
+later. Downloading scripts requires `curl` on your PATH.
 
 ```bash
 go build .
-./scancurl -f https://zed.dev/install.sh   # tampilkan skrip jika pemeriksaan lolos
+./scancurl -f https://zed.dev/install.sh   # print the script if it passes the scan
 ```
 
-Untuk memindai tanpa menampilkan atau menjalankan isi skrip:
+Scan without printing or running the script:
 
 ```fish
 ./scancurl --dry-run -fsSL https://bun.sh/install
 ```
 
-Mode ini menampilkan hasil di stderr, tanpa prompt atau keluaran skrip.
-Statusnya 0 jika lolos dan 1 jika ada temuan yang memblokir atau scan gagal.
+Dry-run mode reports the result on stderr and leaves stdout empty. It exits
+with status 0 if the scan passes and 1 if a finding blocks the script or
+the scan fails.
 
-Untuk meneruskan skrip ke shell, jalankan dari Bash:
+To pipe the script to a shell, run this from Bash:
 
 ```bash
 set -o pipefail
 ./scancurl -f https://zed.dev/install.sh | sh
 ```
 
-Untuk installer Bun yang memakai Bash:
+For the Bun installer, use Bash:
 
 ```bash
 ./scancurl -fsSL https://bun.sh/install | bash
 ```
 
-Secara default, parser mengikuti shebang `sh` atau `bash`, termasuk format
-seperti `#!/usr/bin/env bash`. Tanpa shebang, parser memakai POSIX `sh`.
-Gunakan `-shell bash` atau `-shell sh` untuk memilih parser secara manual.
-Interpreter untuk eksekusi tetap ditentukan oleh perintah setelah pipe.
+The parser detects `sh` or `bash` from the shebang by default, including forms
+such as `#!/usr/bin/env bash`. Scripts without a shebang use the POSIX `sh`
+parser. Use `-shell bash` or `-shell sh` to select the parser manually. The
+command after the pipe determines which shell runs the script.
 
-CLI menerima satu URL HTTPS. Flag `-f`, `-s`,
-`-S`, dan `-L` boleh digabung, misalnya `-fsSL`. Perilaku keempat flag
-selalu aktif, dengan pengalihan dibatasi ke HTTPS.
+The CLI accepts one HTTPS URL. You can combine `-f`, `-s`, `-S`, and `-L`
+as `-fsSL`. All four behaviors are enabled by default, with redirects limited
+to HTTPS.
 
-Pemeriksaan menandai pemanggilan literal `eval` dan pipeline langsung dari
-`curl` atau `wget` ke shell. Panggilan langsung `rm`, `unlink`, `rmdir`, dan
-`find -delete` juga ditandai. Pengecualian berlaku untuk satu target `rm`
-berbentuk `-- "$variabel"` jika nilainya berasal langsung dari `mktemp` di
-rangkaian perintah yang sama. Penulisan ulang variabel, target tambahan,
-dan ekspansi seperti `"$variabel/.."` tetap memicu temuan. Ini heuristik
-statis untuk pola yang dikenali. Khusus untuk `https://bun.sh/install`, pembersihan
-ZIP dan direktori hasil ekstraksi diizinkan jika isi skrip cocok dengan hash
-versi yang sudah diperiksa. Kalau skrip Bun berubah, aturan penghapusan biasa
-berlaku lagi. Temuan mencantumkan nomor baris di stderr.
-Jika ada temuan, CLI menanyakan konfirmasi lewat terminal. Jawab `y` atau
-`yes` untuk melanjutkan. Enter, jawaban lain, atau proses tanpa terminal
-menolak eksekusi. Jika ditolak atau unduhan atau parsing gagal, CLI keluar
-dengan status 1 dan stdout kosong. Status 2 menandakan kesalahan penggunaan.
-Skrip yang lolos atau disetujui dikirim dengan byte aslinya.
+The scanner flags literal `eval` calls, direct pipelines from `curl` or
+`wget` to a shell, and direct calls to `rm`, `unlink`, `rmdir`, and
+`find -delete`. A static heuristic allows `rm` with a single target of the
+form `-- "$variable"` when the value comes directly from `mktemp` in the same
+statement list. Reassignments, additional targets, and expansions such as
+`"$variable/.."` still trigger a finding.
 
-Aturan MVP hanya mencakup pola tersebut. Temuan bisa muncul pada installer
-resmi. Skrip yang lolos masih bisa menjalankan tindakan berbahaya, misalnya
-melalui perintah yang dirakit saat runtime atau file yang diunduh kemudian.
+For `https://bun.sh/install`, the scanner allows cleanup of the ZIP archive
+and extracted directory when the script matches the hash of the reviewed
+version. If the script changes, the standard deletion rules apply. Findings
+include line numbers and appear on stderr.
 
-## Tes
+In regular mode, findings trigger a confirmation prompt on the terminal.
+Enter `y` or `yes` to proceed. Pressing Enter, giving any other answer, or
+running without a terminal declines execution. A declined script, failed
+download, or parse error returns status 1 with empty stdout. Status 2
+indicates incorrect usage. Scripts that pass or receive approval are emitted
+byte for byte.
 
-Jalankan `go test -cover ./...`. Tes CLI menggunakan pengganti `curl` lokal
-untuk simulasi unduhan. Tes tidak mengakses jaringan atau menjalankan skrip
-installer.
+These rules cover a limited set of patterns and can flag legitimate installers.
+A script that passes can still perform harmful actions through commands
+constructed at runtime or files downloaded later.
+
+## Tests
+
+Run `go test -cover ./...`. The CLI tests use a local stand-in for `curl` to
+simulate downloads. They run offline without executing installer scripts.
