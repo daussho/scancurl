@@ -25,18 +25,29 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
+	local := len(args) > 0 && args[0] == "scan"
 	flags := flag.NewFlagSet("scancurl", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.Bool("f", true, "fail on HTTP errors (always enabled)")
-	flags.Bool("s", true, "suppress progress output (always enabled)")
-	flags.Bool("S", true, "show curl errors (always enabled)")
-	flags.Bool("L", true, "follow HTTPS redirects (always enabled)")
-	dryRun := flags.Bool("dry-run", false, "scan without emitting the script")
 	shell := flags.String("shell", "auto", "script dialect: auto, sh, or bash")
-	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: scancurl [--dry-run] [-fsSL] [-shell auto|sh|bash] https://example.com/install.sh")
+	var dryRun bool
+	if local {
+		args = args[1:]
+		flags.Usage = func() {
+			fmt.Fprintln(stderr, "Usage: scancurl scan [-shell auto|sh|bash] FILE")
+		}
+	} else {
+		flags.Bool("f", true, "fail on HTTP errors (always enabled)")
+		flags.Bool("s", true, "suppress progress output (always enabled)")
+		flags.Bool("S", true, "show curl errors (always enabled)")
+		flags.Bool("L", true, "follow HTTPS redirects (always enabled)")
+		flags.BoolVar(&dryRun, "dry-run", false, "scan without emitting the script")
+		flags.Usage = func() {
+			fmt.Fprintln(stderr, "Usage: scancurl [--dry-run] [-fsSL] [-shell auto|sh|bash] https://example.com/install.sh")
+			fmt.Fprintln(stderr, "       scancurl scan [-shell auto|sh|bash] FILE")
+		}
+		args = expandCurlFlags(args)
 	}
-	if err := flags.Parse(expandCurlFlags(args)); err != nil {
+	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
@@ -47,16 +58,25 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		return 2
 	}
 
-	source, err := url.Parse(flags.Arg(0))
-	if err != nil || source.Scheme != "https" || source.Hostname() == "" || source.User != nil {
-		fmt.Fprintln(stderr, "scancurl: expected one HTTPS URL without embedded credentials")
-		return 2
-	}
-
-	script, err := download(source.String(), stderr)
-	if err != nil {
-		fmt.Fprintf(stderr, "scancurl: download failed: %v\n", err)
-		return 1
+	var script []byte
+	if local {
+		var err error
+		script, err = readLocalScript(flags.Arg(0))
+		if err != nil {
+			fmt.Fprintf(stderr, "scancurl: could not read local script: %v\n", err)
+			return 1
+		}
+	} else {
+		source, err := url.Parse(flags.Arg(0))
+		if err != nil || source.Scheme != "https" || source.Hostname() == "" || source.User != nil {
+			fmt.Fprintln(stderr, "scancurl: expected one HTTPS URL without embedded credentials")
+			return 2
+		}
+		script, err = download(source.String(), stderr)
+		if err != nil {
+			fmt.Fprintf(stderr, "scancurl: download failed: %v\n", err)
+			return 1
+		}
 	}
 	variant, err := scriptDialect(script, *shell)
 	if err != nil {
@@ -72,12 +92,16 @@ func run(args []string, stdout, stderr io.Writer, confirm func() bool) int {
 		fmt.Fprintf(stderr, "scancurl: finding at line %d [%s]: %s\n", finding.line, finding.rule, finding.message)
 	}
 	blocked := len(findings) > 0
-	if *dryRun {
+	if local || dryRun {
+		label := "dry run"
+		if local {
+			label = "scan"
+		}
 		if blocked {
-			fmt.Fprintln(stderr, "scancurl: dry run failed: blocking findings")
+			fmt.Fprintf(stderr, "scancurl: %s failed: blocking findings\n", label)
 			return 1
 		}
-		fmt.Fprintln(stderr, "scancurl: dry run passed: no blocking findings")
+		fmt.Fprintf(stderr, "scancurl: %s passed: no blocking findings\n", label)
 		return 0
 	}
 	if blocked {
@@ -169,6 +193,36 @@ func expandCurlFlags(args []string) []string {
 		}
 	}
 	return expanded
+}
+
+func readLocalScript(filename string) ([]byte, error) {
+	info, err := os.Stat(filename)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q is not a regular file", filename)
+	}
+	if info.Size() > maxScriptBytes {
+		return nil, fmt.Errorf("script exceeds %d bytes", maxScriptBytes)
+	}
+	file, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	script, err := io.ReadAll(io.LimitReader(file, maxScriptBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(script) > maxScriptBytes {
+		return nil, fmt.Errorf("script exceeds %d bytes", maxScriptBytes)
+	}
+	if len(bytes.TrimSpace(script)) == 0 {
+		return nil, fmt.Errorf("empty script")
+	}
+	return script, nil
 }
 
 func download(source string, stderr io.Writer) ([]byte, error) {

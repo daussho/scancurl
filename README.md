@@ -16,7 +16,18 @@ To build from a checkout, run `go build .` and use `./scancurl`.
 
 ## Usage
 
-Scan without printing or running the script:
+Scan a local file without downloading, printing, or running it:
+
+```bash
+scancurl scan ./install.sh
+```
+
+Local scan mode prints findings and a summary on stderr. It exits with status
+0 when the scan passes, 1 for blocking findings or scan errors, and 2 for
+invalid usage. To override the shell detected from the shebang, run
+`scancurl scan -shell bash ./install.sh`.
+
+Scan a URL without printing or running the script:
 
 ```fish
 scancurl --dry-run -fsSL https://example.com/install.sh
