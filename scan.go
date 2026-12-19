@@ -21,6 +21,7 @@ func scan(script []byte, dialect syntax.LangVariant) ([]finding, error) {
 		return nil, err
 	}
 	cleanups := temporaryCleanups(tree)
+	artifacts := artifactCleanups(tree)
 	executions := downloadedExecutions(tree)
 	var findings []finding
 	syntax.Walk(tree, func(node syntax.Node) bool {
@@ -49,7 +50,7 @@ func scan(script []byte, dialect syntax.LangVariant) ([]finding, error) {
 			case "eval":
 				findings = append(findings, finding{cmd.Pos().Line(), "eval", "eval executes arguments as shell code"})
 			case "rm", "unlink", "rmdir":
-				if cleanups[cmd] {
+				if cleanups[cmd] || artifacts[cmd] {
 					break
 				}
 				findings = append(findings, finding{cmd.Pos().Line(), "file-deletion", "calls " + name + " to remove files or directories"})

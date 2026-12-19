@@ -74,6 +74,13 @@ archive and a later command runs a path under the extraction directory, the
 finding reports all three lines. This rule compares paths in the script and
 does not inspect the archive to verify which files it contains.
 
+The deletion rule also recognizes cleanup after guarded download and extraction.
+It can allow removal of the exact archive or a matching staging folder when
+the script moves a file from that folder into its final installation path.
+Every target in the cleanup call must match the tracked artifacts. This
+heuristic infers paths from the script and cannot tell whether an artifact
+already existed on disk.
+
 Progress and findings appear on stderr. `[~]` marks a stage in progress,
 `[v]` marks a completed stage, and `[x]` marks an error or a blocking
 finding. On a terminal these markers appear in yellow, green, and red,
